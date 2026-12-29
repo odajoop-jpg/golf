@@ -24,14 +24,18 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px 4px;border-bottom:1p
 .stats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;border:1px solid var(--line);border-radius:14px;padding:10px;margin:10px 0}.stats b{display:block;font-size:1.8rem}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.grid button{padding:10px 0}.grid b{display:block;font-size:1.7rem}
 .holes{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.holes button{padding:6px 0;font-size:.85rem}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:600px;margin:auto;background:#f0e8fa;color:#4b2374;border:1px solid #d6c2ee;border-radius:14px;padding:16px;font-weight:700;z-index:20}
+summary{font-weight:700;cursor:pointer;padding:6px 0}
 </style>
 </head>
 <body>
+<div id="toast" role="status" hidden></div>
 <main>
 <header class="hero"><div id="date"></div><h1 id="title">골프 모임 스코어보드</h1><div id="room"></div><button id="copy">링크 복사</button></header>
 <div class="sub" id="msg">연결 중…</div>
 <nav><button data-t="rank" class="on">순위</button><button data-t="score">점수 입력</button><button data-t="admin">관리</button></nav>
 <section id="rank" class="card"></section>
+<div class="card" id="past"></div>
 <section id="score" class="card" hidden>
  <div id="join" hidden><b>처음이면 직접 참가하세요</b>
   <div class="row"><input id="jn" class="grow" maxlength="20" placeholder="이름"><input id="jh" type="number" min="0" max="72" placeholder="핸디" style="width:80px"><button id="jb" class="go">참가</button></div></div>
@@ -54,7 +58,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px 4px;border-bottom:1p
   <div class="pars" id="pars"></div>
   <div class="row"><button id="save" class="go grow">저장</button></div></div>
  <div class="card sub">내 기기 ID: <span id="uid"></span><div id="claims"></div></div>
- <div class="card"><button id="reset">새 라운드 (점수 모두 지우기)</button></div>
+ <div class="card"><button id="reset">현재 결과 저장하고 새 경기 시작</button></div>
 </section>
 </main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -110,7 +114,7 @@ function lists(){const sel=$('who'),cur=sel.value;sel.textContent='';const l=$('
 function settings(){$('title').textContent=cfg.name;$('date').textContent=cfg.date||'';$('room').textContent=cfg.room?'⛳ '+cfg.room:'';$('rm').value=cfg.room||'';$('dt').value=cfg.date||'';$('ev').value=cfg.name;const box=$('pars');box.textContent='';
  cfg.pars.forEach((p,i)=>{const lab=el('label',(i+1)+'홀','sub'),inp=el('input');inp.type='number';inp.min=3;inp.max=6;inp.value=p;lab.append(inp);box.append(lab)})}
 const all=()=>{lists();score();rank()};
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>document.querySelectorAll('nav button').forEach(x=>{x.classList.toggle('on',x===b);$(x.dataset.t).hidden=x!==b}));
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>document.querySelectorAll('nav button').forEach(x=>{x.classList.toggle('on',x===b);$(x.dataset.t).hidden=x!==b;$('past').hidden=b.dataset.t!=='rank'}));
 $('who').onchange=()=>{hole=0;$('editbox').hidden=true;score()};
 [[-2,'이글'],[-1,'버디'],[0,'파'],[1,'보기'],[2,'더블'],[3,'트리플'],[4,'오버'],[5,'오버']].forEach(([d,t])=>{const b=el('button');b.dataset.d=d;b.append(el('b',d>0?'+'+d:d),el('span',t));
  b.onclick=()=>setScore(Math.max(1,cfg.pars[hole]+d));$('pad').append(b)});
@@ -122,13 +126,26 @@ $('add').onclick=()=>{const name=$('name').value.trim();if(!name)return;const hc
  write(()=>db.collection('players').doc('p'+Date.now()).set({name,hcp}));$('name').value=$('hcp').value=''};
 $('save').onclick=()=>{const pars=[...$('pars').querySelectorAll('input')].map(x=>Math.min(6,Math.max(3,+x.value||4)));
  const name=$('ev').value.trim()||cfg.name;write(()=>db.doc('config/main').set({name,pars,room:$('rm').value.trim(),date:$('dt').value}))};
-$('reset').onclick=()=>{if(!armed){armed=true;$('reset').textContent='한 번 더 누르면 모두 삭제';return}
- armed=false;$('reset').textContent='새 라운드 (점수 모두 지우기)';Object.keys(scores).forEach(id=>write(()=>db.doc('scores/'+id).delete()))};
+const LABEL='현재 결과 저장하고 새 경기 시작';
+$('reset').onclick=()=>{const ids=Object.keys(players).filter(id=>stats(id).n);if(!ids.length){toast('저장할 점수가 없습니다.');return}
+ if(!armed){armed=true;$('reset').textContent='한 번 더 누르면 저장 후 새 경기';return}
+ armed=false;$('reset').textContent=LABEL;
+ const rows=ids.map(id=>{const r=stats(id),h=scores[id];let over=0;cfg.pars.forEach((p,k)=>{if(h[k])over+=h[k]-p});return{name:players[id].name,hcp:players[id].hcp,n:r.n,over,net:r.net}}).sort((a,b)=>a.net-b.net||a.hcp-b.hcp);
+ write(()=>{const b=db.batch();b.set(db.collection('history').doc(),{name:cfg.name,date:cfg.date||'',at:Date.now(),rows});
+  Object.keys(scores).forEach(id=>b.delete(db.doc('scores/'+id)));return b.commit().then(()=>toast('지난 경기에 저장했습니다. 관리에서 날짜를 바꿔 주세요.'))})};
+let toastTimer;function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.hidden=true,3000)}
+function past(list){const box=$('past');box.textContent='';const d=el('details');d.append(el('summary','지난 경기 결과 보기'));
+ if(!list.length)d.append(el('div','저장된 경기가 없습니다.','sub'));
+ list.sort((a,b)=>b.at-a.at).forEach(m=>{const one=el('details');one.append(el('summary',(m.date?m.date+' ':'')+m.name));const t=el('table'),h=t.insertRow();
+  ['순위','이름','핸디','홀','오버','네트'].forEach(x=>h.appendChild(el('th',x)));
+  m.rows.forEach((r,k)=>{const tr=t.insertRow();[k+1,r.name,r.hcp,r.n,fmt(r.over),fmt(r.net)].forEach(x=>tr.insertCell().textContent=x)});one.append(t);d.append(one)});
+ box.append(d)}
+past([]);
 settings();all();
 $('jb').onclick=()=>{const name=$('jn').value.trim(),hcp=Math.min(72,Math.max(0,Number($('jh').value)||0));if(!name||!uid||mine())return;
  write(()=>db.doc('players/'+uid).set({name,hcp}).then(()=>db.doc('claims/'+uid).set({uid})).then(()=>{$('who').value=uid;score()}))};
 $('me').onclick=()=>{const id=$('who').value;write(()=>db.doc('claims/'+id).set({uid}))};
-$('copy').onclick=()=>navigator.clipboard.writeText(location.href).then(()=>say('링크를 복사했습니다.'),()=>say('주소창의 링크를 복사해 주세요.'));
+$('copy').onclick=()=>navigator.clipboard.writeText(location.href).then(()=>toast('✓ 경기 링크를 복사했습니다.'),()=>toast('복사하지 못했습니다. 주소창의 링크를 복사해 주세요.'));
 function start(){if(FIREBASE.apiKey==='여기에'){say('Firebase 설정값을 먼저 넣어 주세요.');return}
  firebase.initializeApp(FIREBASE);const fail=()=>say('불러오기 실패: 설정과 규칙을 확인하세요.');
  firebase.auth().signInAnonymously().catch(fail);
@@ -137,6 +154,7 @@ function start(){if(FIREBASE.apiKey==='여기에'){say('Firebase 설정값을 �
   db.doc('admins/'+uid).onSnapshot(s=>{admin=s.exists;document.querySelectorAll('#admin input,#admin button').forEach(x=>x.disabled=!admin);score()},fail);
   db.doc('config/main').onSnapshot(s=>{if(s.exists){cfg=s.data();settings();all()}},fail);
   db.collection('players').onSnapshot(s=>{players=map(s);say('실시간 연결됨');all()},fail);
+  db.collection('history').onSnapshot(s=>past(s.docs.map(d=>d.data())),fail);
   db.collection('claims').onSnapshot(s=>{claims=map(s);all()},fail);
   db.collection('scores').onSnapshot(s=>{scores=Object.fromEntries(s.docs.map(d=>[d.id,d.data().h||{}]));score();rank()},fail)})}
 start();
