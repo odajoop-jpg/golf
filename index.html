@@ -55,7 +55,7 @@ summary{font-weight:700;cursor:pointer;padding:6px 0}
  <div class="card"><b>모임 이름과 홀별 파</b>
   <div class="row"><input id="ev" class="grow" maxlength="40" aria-label="모임 이름"></div>
   <div class="row"><input id="rm" class="grow" maxlength="30" placeholder="방 이름"><input id="dt" type="date" aria-label="날짜"></div>
-  <div class="row"><select id="course" class="grow" aria-label="골프장"><option value="">골프장 선택 (파 자동 입력)</option><option value="543444443445434535|543444443445434535">Lynwood Golf Club</option><option value="435435344434553445|435435344434553445">Woodville Golf Club</option><option value="534443443434543444|534453443435543544">Muirfield Golf Club</option><option value="453534445435344345|453534445435344345">Cumberland CC (9번 파5, 14번 파4)</option><option value="453534444435354345|453534444435354345">Cumberland CC (9번 파4, 14번 파5)</option></select></div>
+  <div class="row"><select id="course" class="grow" aria-label="골프장"><option value="">골프장 선택 (파 자동 입력)</option><option value="543444443445434535|543444443445434535">Lynwood Golf Club</option><option value="435435344434553445|435435344434553445">Woodville Golf Club</option><option value="534443443434543444|534453443435543544">Muirfield Golf Club</option><option value="435344345445344443|435354345445344443">Cumberland CC (2026)</option></select></div>
   <div class="sub">남성 파</div><div class="pars" id="pars"></div>
   <div class="sub">여성 파</div><div class="pars" id="parsw"></div>
   <div class="row"><button id="save" class="go grow">저장</button></div></div>
@@ -103,14 +103,14 @@ function score(){const id=$('who').value,h=scores[id]||{},p=players[id];
  $('ht').textContent=(hole+1)+'홀 점수 (파 '+parsOf(id)[hole]+')';$('old').textContent=rel(hole)?'기존 '+rel(hole):'';
  ['other','osave','clear'].forEach(x=>$(x).disabled=!can(id));[...$('pad').children].forEach(b=>b.disabled=!can(id));
  [...$('pad').children].forEach(b=>b.classList.toggle('on',!!h[hole]&&b.dataset.d===String(h[hole]-parsOf(id)[hole])));
- const g=$('holes');g.textContent='';cfg.pars.forEach((_,i)=>{const b=el('button',(i+1)+'홀',i===hole?'on':'');b.append(el('br'),el('b',rel(i)||'–'));b.onclick=()=>{hole=i;score()};g.append(b)})}
+ const g=$('holes');g.textContent='';cfg.pars.forEach((_,i)=>{const b=el('button',(i+1)+'홀',i===hole?'on':'');b.append(el('br'),el('small','파 '+parsOf(id)[i]),el('br'),el('b',rel(i)||'–'));b.onclick=()=>{hole=i;score()};g.append(b)})}
 function setScore(v){const id=$('who').value;if(moving||!id||!can(id))return;const h={...(scores[id]||{})},i=hole;
  if(v)h[i]=v;else delete h[i];scores[id]=h;score();
  if(v){const at=hole;moving=setTimeout(()=>{moving=0;if(hole===at&&$('who').value===id){hole=(at+1)%18;score()}},700)}rank();write(()=>db.doc('scores/'+id).set({h}))}
 function lists(){const sel=$('who'),cur=sel.value;sel.textContent='';const l=$('list');l.textContent='';
  Object.entries(players).forEach(([id,p])=>{sel.add(new Option(p.name,id));
   const row=el('div',null,'row');row.append(el('span',p.name+' ('+(p.g==='F'?'여':'남')+', 핸디 '+p.hcp+')','grow'));
-  const b=el('button',delId===id?'정말 삭제':'삭제');b.onclick=()=>{if(delId!==id){delId=id;lists();return}delId=null;write(()=>db.doc('players/'+id).delete().then(()=>db.doc('scores/'+id).delete()).then(()=>db.doc('claims/'+id).delete()))};
+  const b=el('button',delId===id?'정말 삭제':'삭제');b.dataset.del=id;b.onclick=()=>{if(delId!==id){delId=id;lists();return}delId=null;write(()=>db.doc('players/'+id).delete().then(()=>db.doc('scores/'+id).delete()).then(()=>db.doc('claims/'+id).delete()))};
   row.append(b);l.append(row)});
  if(players[cur])sel.value=cur;else if(mine())sel.value=mine();
  const c=$('claims');c.textContent='';Object.keys(claims).forEach(k=>{if(!players[k])return;const b=el('button',players[k].name+' 기기 연결 해제');b.onclick=()=>write(()=>db.doc('claims/'+k).delete());c.append(b)})}
@@ -144,11 +144,15 @@ function past(list){hist=list;const box=$('past');box.textContent='';const d=el(
  list.sort((a,b)=>b.at-a.at).forEach(m=>{const one=el('details');one.append(el('summary',(m.date?m.date+' ':'')+m.name));const t=el('table'),h=t.insertRow();
   ['순위','이름','핸디','홀','오버','네트'].forEach(x=>h.appendChild(el('th',x)));
   m.rows.forEach((r,k)=>{const tr=t.insertRow();[k+1,r.name,r.hcp,r.n,fmt(r.over),fmt(r.net)].forEach(x=>tr.insertCell().textContent=x)});one.append(t);
-  if(admin){const x=el('button','기록 삭제');let sure=false;x.onclick=()=>{if(!sure){sure=true;x.textContent='한 번 더 누르면 영구 삭제';return}
+  if(admin){const x=el('button','기록 삭제');let sure=false;x.onclick=()=>{if(!sure){sure=true;x.textContent='한 번 더 누르면 영구 삭제';
+   const off=e=>{if(e.target===x)return;sure=false;x.textContent='기록 삭제';document.removeEventListener('pointerdown',off)};document.addEventListener('pointerdown',off);return}
    write(()=>db.doc('history/'+m.id).delete().then(()=>toast('기록을 삭제했습니다.')))};one.append(x)}
   d.append(one)});
  box.append(d)}
 past([]);
+document.addEventListener('pointerdown',e=>{
+ if(delId&&!(e.target.dataset&&e.target.dataset.del===delId)){delId=null;lists()}
+ if(armed&&e.target!==$('reset')){armed=false;$('reset').textContent=LABEL}});
 settings();all();
 $('jb').onclick=()=>{const name=$('jn').value.trim(),hcp=Math.min(72,Math.max(0,Number($('jh').value)||0));if(!name||!uid||mine())return;
  write(()=>db.doc('players/'+uid).set({name,hcp,g:$('jg').value}).then(()=>db.doc('claims/'+uid).set({uid})).then(()=>{$('who').value=uid;score()}))};
