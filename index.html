@@ -7,9 +7,9 @@
 <title>골프 모임 스코어보드</title>
 <meta name="claude:search" content="핸디캡을 반영한 실시간 골프 순위판. 선수와 홀별 파를 등록하고 타수를 입력하면 순위가 계산된다. 골프 라이브 스코어, 리더보드.">
 <style>
-:root{--bg:#fbf2f5;--card:#fff;--ink:#3a1424;--sub:#7d5a68;--line:#f0d5df;--acc:#c2306a;--on:#fff;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1a0f14;--card:#27171f;--ink:#f8e9ef;--sub:#c0a0ad;--line:#45293a;--acc:#f283ad;--on:#2a0a17;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#1a0f14;--card:#27171f;--ink:#f8e9ef;--sub:#c0a0ad;--line:#45293a;--acc:#f283ad;--on:#2a0a17;color-scheme:dark}
+:root{--bg:#f5f1fa;--card:#fff;--ink:#27163a;--sub:#6b5b7d;--line:#e2d8ee;--acc:#7b3fb5;--on:#fff;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#140f1a;--card:#1f1729;--ink:#efe9f8;--sub:#aca0c0;--line:#3a2945;--acc:#bb8cf0;--on:#190a2a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#140f1a;--card:#1f1729;--ink:#efe9f8;--sub:#aca0c0;--line:#3a2945;--acc:#bb8cf0;--on:#190a2a;color-scheme:dark}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
 main{max-width:640px;margin:auto;padding:16px}h1{font-size:1.4rem;margin:8px 0}
 nav{display:flex;gap:6px;margin:12px 0}nav button{flex:1}
@@ -20,7 +20,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px 4px;border-bottom:1p
 .row{display:flex;gap:8px;align-items:center;margin:6px 0}.row>.grow{flex:1;min-width:0}
 .sub{color:var(--sub);font-size:.85rem}[hidden]{display:none}
 .pars{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}.pars input{width:100%;padding:6px;text-align:center}
-.hero{background:#a82a5c;color:#fff;border-radius:24px;padding:18px 22px;margin-bottom:12px}.hero h1{margin:2px 0}
+.hero{background:#5e2f8e;color:#fff;border-radius:24px;padding:18px 22px;margin-bottom:12px}.hero h1{margin:2px 0}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;border:1px solid var(--line);border-radius:14px;padding:10px;margin:10px 0}.stats b{display:block;font-size:1.8rem}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.grid button{padding:10px 0}.grid b{display:block;font-size:1.7rem}
 .holes{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.holes button{padding:6px 0;font-size:.85rem}
@@ -82,7 +82,7 @@ function rank(){const box=$('rank');box.textContent='';const ids=Object.keys(pla
  rows.forEach(r=>{const tr=t.insertRow();const pos=r.n?1+rows.filter(o=>o.n&&o.net<r.net).length:'-';
   [pos,players[r.id].name,r.n,r.n?r.g:'-',r.n?fmt(r.net):'-'].forEach(x=>tr.insertCell().textContent=x)});
  box.append(t,el('div','네트 = 파 대비 타수 − 핸디캡 × 진행 홀 ÷ 18','sub'))}
-let hole=0;
+let hole=0,moving=0;
 const rel=i=>{const v=(scores[$('who').value]||{})[i];return v?fmt(v-cfg.pars[i]).replace('E','0'):null};
 const mine=()=>Object.keys(claims).find(k=>claims[k].uid===uid&&players[k]);
 const can=id=>admin||(claims[id]&&claims[id].uid===uid);
@@ -95,10 +95,11 @@ function score(){const id=$('who').value,h=scores[id]||{},p=players[id];
  $('done').textContent=n===18?'18홀 기록 완료! 필요한 홀을 눌러 수정하세요.':'';
  $('ht').textContent=(hole+1)+'홀 점수 (파 '+cfg.pars[hole]+')';$('old').textContent=rel(hole)?'기존 '+rel(hole):'';
  ['other','osave','clear'].forEach(x=>$(x).disabled=!can(id));[...$('pad').children].forEach(b=>b.disabled=!can(id));
- [...$('pad').children].forEach(b=>b.classList.toggle('on',b.dataset.d===String(h[hole]?h[hole]-cfg.pars[hole]:0)));
+ [...$('pad').children].forEach(b=>b.classList.toggle('on',!!h[hole]&&b.dataset.d===String(h[hole]-cfg.pars[hole])));
  const g=$('holes');g.textContent='';cfg.pars.forEach((_,i)=>{const b=el('button',(i+1)+'홀',i===hole?'on':'');b.append(el('br'),el('b',rel(i)||'–'));b.onclick=()=>{hole=i;score()};g.append(b)})}
-function setScore(v){const id=$('who').value;if(!id||!can(id))return;const h={...(scores[id]||{})},i=hole;
- if(v)h[i]=v;else delete h[i];scores[id]=h;if(v)hole=(hole+1)%18;score();rank();write(()=>db.doc('scores/'+id).set({h}))}
+function setScore(v){const id=$('who').value;if(moving||!id||!can(id))return;const h={...(scores[id]||{})},i=hole;
+ if(v)h[i]=v;else delete h[i];scores[id]=h;score();
+ if(v){const at=hole;moving=setTimeout(()=>{moving=0;if(hole===at&&$('who').value===id){hole=(at+1)%18;score()}},700)}rank();write(()=>db.doc('scores/'+id).set({h}))}
 function lists(){const sel=$('who'),cur=sel.value;sel.textContent='';const l=$('list');l.textContent='';
  Object.entries(players).forEach(([id,p])=>{sel.add(new Option(p.name,id));
   const row=el('div',null,'row');row.append(el('span',p.name+' (핸디 '+p.hcp+')','grow'));
