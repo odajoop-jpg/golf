@@ -38,9 +38,9 @@ summary{font-weight:700;cursor:pointer;padding:6px 0}
 <div class="card" id="past"></div>
 <section id="score" class="card" hidden>
  <div id="join" hidden><b>처음이면 직접 참가하세요</b>
-  <div class="row"><input id="jn" class="grow" maxlength="20" placeholder="이름"><input id="jh" type="number" min="0" max="72" placeholder="핸디" style="width:80px"><button id="jb" class="go">참가</button></div></div>
+  <div class="row"><input id="jn" class="grow" maxlength="20" placeholder="이름"><input id="jh" type="number" min="0" max="72" placeholder="핸디" style="width:80px"><select id="jg" aria-label="성별"><option value="M">남</option><option value="F">여</option></select><button id="jb" class="go">참가</button></div></div>
  <div class="row"><select id="who" class="grow" aria-label="선수"></select><button id="edit">정보 수정</button></div>
- <div class="row" id="editbox" hidden><input id="en" class="grow" maxlength="20" aria-label="이름"><input id="eh" type="number" style="width:80px" aria-label="핸디캡"><button id="esave" class="go">저장</button></div>
+ <div class="row" id="editbox" hidden><input id="en" class="grow" maxlength="20" aria-label="이름"><input id="eh" type="number" style="width:80px" aria-label="핸디캡"><select id="eg" aria-label="성별"><option value="M">남</option><option value="F">여</option></select><button id="esave" class="go">저장</button></div>
  <div class="sub" id="hc"></div><button id="me" class="go" hidden>이 이름이 나예요</button><div class="stats" id="stats"></div><p id="done" class="sub"></p>
  <div class="row"><h2 class="grow" id="ht" style="margin:0"></h2><span class="sub" id="old"></span></div>
  <p class="sub">숫자 한 번 누르면 저장되고 다음 홀로 이동합니다.</p><div class="grid" id="pad"></div>
@@ -50,12 +50,14 @@ summary{font-weight:700;cursor:pointer;padding:6px 0}
 </section>
 <section id="admin" hidden>
  <div class="card"><b>선수 추가</b>
-  <div class="row"><input id="name" class="grow" placeholder="이름" maxlength="20"><input id="hcp" type="number" placeholder="핸디" style="width:80px"><button id="add" class="go">추가</button></div>
+  <div class="row"><input id="name" class="grow" placeholder="이름" maxlength="20"><input id="hcp" type="number" placeholder="핸디" style="width:80px"><select id="ag" aria-label="성별"><option value="M">남</option><option value="F">여</option></select><button id="add" class="go">추가</button></div>
   <div id="list"></div></div>
  <div class="card"><b>모임 이름과 홀별 파</b>
   <div class="row"><input id="ev" class="grow" maxlength="40" aria-label="모임 이름"></div>
   <div class="row"><input id="rm" class="grow" maxlength="30" placeholder="방 이름"><input id="dt" type="date" aria-label="날짜"></div>
-  <div class="pars" id="pars"></div>
+  <div class="row"><select id="course" class="grow" aria-label="골프장"><option value="">골프장 선택 (파 자동 입력)</option><option value="543444443445434535|543444443445434535">Lynwood Golf Club</option><option value="435435344434553445|435435344434553445">Woodville Golf Club</option><option value="534443443434543444|534453443435543544">Muirfield Golf Club</option><option value="453534445435344345|453534445435344345">Cumberland CC (9번 파5, 14번 파4)</option><option value="453534444435354345|453534444435354345">Cumberland CC (9번 파4, 14번 파5)</option></select></div>
+  <div class="sub">남성 파</div><div class="pars" id="pars"></div>
+  <div class="sub">여성 파</div><div class="pars" id="parsw"></div>
   <div class="row"><button id="save" class="go grow">저장</button></div></div>
  <div class="card sub">내 기기 ID: <span id="uid"></span><div id="claims"></div></div>
  <div class="card"><button id="reset">현재 결과 저장하고 새 경기 시작</button></div>
@@ -77,7 +79,8 @@ function write(fn){if(!db){say('저장할 수 없는 화면입니다. 로그인 
  queue=queue.then(fn).then(()=>say('저장됨')).catch(()=>say('저장 실패: 권한이나 연결을 확인하세요.'))}
 function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
 const fmt=n=>n>0?'+'+n:n===0?'E':String(n);
-function stats(id){const h=scores[id]||{};let g=0,p=0,n=0;cfg.pars.forEach((par,i)=>{if(h[i]){g+=h[i];p+=par;n++}});
+const parsOf=id=>(players[id]&&players[id].g==='F'&&cfg.parsW)||cfg.pars;
+function stats(id){const h=scores[id]||{};let g=0,p=0,n=0;parsOf(id).forEach((par,i)=>{if(h[i]){g+=h[i];p+=par;n++}});
  return{g,n,net:Math.round((g-p-(players[id].hcp||0)*n/18)*10)/10}}
 function rank(){const box=$('rank');box.textContent='';const ids=Object.keys(players);
  if(!ids.length){box.textContent='‘점수 입력’ 탭에서 이름과 핸디를 넣고 참가하세요.';return}
@@ -87,50 +90,51 @@ function rank(){const box=$('rank');box.textContent='';const ids=Object.keys(pla
   [pos,players[r.id].name,r.n,r.n?r.g:'-',r.n?fmt(r.net):'-'].forEach(x=>tr.insertCell().textContent=x)});
  box.append(t,el('div','네트 = 파 대비 타수 − 핸디캡 × 진행 홀 ÷ 18','sub'))}
 let hole=0,moving=0;
-const rel=i=>{const v=(scores[$('who').value]||{})[i];return v?fmt(v-cfg.pars[i]).replace('E','0'):null};
+const rel=i=>{const v=(scores[$('who').value]||{})[i];return v?fmt(v-parsOf($('who').value)[i]).replace('E','0'):null};
 const mine=()=>Object.keys(claims).find(k=>claims[k].uid===uid&&players[k]);
 const can=id=>admin||(claims[id]&&claims[id].uid===uid);
 function score(){const id=$('who').value,h=scores[id]||{},p=players[id];
  $('me').hidden=!p||!!claims[id]||!!mine();$('edit').hidden=!p||!can(id);$('join').hidden=!uid||!!mine();
- $('hc').textContent=p?'핸디캡 '+p.hcp:'이름과 핸디를 넣고 참가하세요.';
+ $('hc').textContent=p?'핸디캡 '+p.hcp+(p.g==='F'?' · 여':' · 남'):'이름과 핸디를 넣고 참가하세요.';
  const st=$('stats');st.textContent='';let over=0,n=0,net='-';
- if(p){const r=stats(id);n=r.n;cfg.pars.forEach((par,i)=>{if(h[i])over+=h[i]-par});if(n)net=fmt(r.net)}
+ if(p){const r=stats(id);n=r.n;parsOf(id).forEach((par,i)=>{if(h[i])over+=h[i]-par});if(n)net=fmt(r.net)}
  [['완료',n+'/18'],['누적 오버',n?fmt(over):'-'],['네트',net]].forEach(([k,v])=>{const d=el('div',k,'sub');d.append(el('b',v));st.append(d)});
  $('done').textContent=n===18?'18홀 기록 완료! 필요한 홀을 눌러 수정하세요.':'';
- $('ht').textContent=(hole+1)+'홀 점수 (파 '+cfg.pars[hole]+')';$('old').textContent=rel(hole)?'기존 '+rel(hole):'';
+ $('ht').textContent=(hole+1)+'홀 점수 (파 '+parsOf(id)[hole]+')';$('old').textContent=rel(hole)?'기존 '+rel(hole):'';
  ['other','osave','clear'].forEach(x=>$(x).disabled=!can(id));[...$('pad').children].forEach(b=>b.disabled=!can(id));
- [...$('pad').children].forEach(b=>b.classList.toggle('on',!!h[hole]&&b.dataset.d===String(h[hole]-cfg.pars[hole])));
+ [...$('pad').children].forEach(b=>b.classList.toggle('on',!!h[hole]&&b.dataset.d===String(h[hole]-parsOf(id)[hole])));
  const g=$('holes');g.textContent='';cfg.pars.forEach((_,i)=>{const b=el('button',(i+1)+'홀',i===hole?'on':'');b.append(el('br'),el('b',rel(i)||'–'));b.onclick=()=>{hole=i;score()};g.append(b)})}
 function setScore(v){const id=$('who').value;if(moving||!id||!can(id))return;const h={...(scores[id]||{})},i=hole;
  if(v)h[i]=v;else delete h[i];scores[id]=h;score();
  if(v){const at=hole;moving=setTimeout(()=>{moving=0;if(hole===at&&$('who').value===id){hole=(at+1)%18;score()}},700)}rank();write(()=>db.doc('scores/'+id).set({h}))}
 function lists(){const sel=$('who'),cur=sel.value;sel.textContent='';const l=$('list');l.textContent='';
  Object.entries(players).forEach(([id,p])=>{sel.add(new Option(p.name,id));
-  const row=el('div',null,'row');row.append(el('span',p.name+' (핸디 '+p.hcp+')','grow'));
+  const row=el('div',null,'row');row.append(el('span',p.name+' ('+(p.g==='F'?'여':'남')+', 핸디 '+p.hcp+')','grow'));
   const b=el('button',delId===id?'정말 삭제':'삭제');b.onclick=()=>{if(delId!==id){delId=id;lists();return}delId=null;write(()=>db.doc('players/'+id).delete().then(()=>db.doc('scores/'+id).delete()).then(()=>db.doc('claims/'+id).delete()))};
   row.append(b);l.append(row)});
  if(players[cur])sel.value=cur;else if(mine())sel.value=mine();
  const c=$('claims');c.textContent='';Object.keys(claims).forEach(k=>{if(!players[k])return;const b=el('button',players[k].name+' 기기 연결 해제');b.onclick=()=>write(()=>db.doc('claims/'+k).delete());c.append(b)})}
 function settings(){$('title').textContent=cfg.name;$('date').textContent=cfg.date||'';$('room').textContent=cfg.room?'⛳ '+cfg.room:'';$('rm').value=cfg.room||'';$('dt').value=cfg.date||'';$('ev').value=cfg.name;const box=$('pars');box.textContent='';
- cfg.pars.forEach((p,i)=>{const lab=el('label',(i+1)+'홀','sub'),inp=el('input');inp.type='number';inp.min=3;inp.max=6;inp.value=p;lab.append(inp);box.append(lab)})}
+ [['pars',cfg.pars],['parsw',cfg.parsW||cfg.pars]].forEach(([key,list])=>{const box=$(key);box.textContent='';list.forEach((p,i)=>{const lab=el('label',(i+1)+'홀','sub'),inp=el('input');inp.type='number';inp.min=3;inp.max=6;inp.value=p;lab.append(inp);box.append(lab)})})}
 const all=()=>{lists();score();rank()};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>document.querySelectorAll('nav button').forEach(x=>{x.classList.toggle('on',x===b);$(x.dataset.t).hidden=x!==b;$('past').hidden=b.dataset.t!=='rank'}));
 $('who').onchange=()=>{hole=0;$('editbox').hidden=true;score()};
 [[-2,'이글'],[-1,'버디'],[0,'파'],[1,'보기'],[2,'더블'],[3,'트리플'],[4,'오버'],[5,'오버']].forEach(([d,t])=>{const b=el('button');b.dataset.d=d;b.append(el('b',d>0?'+'+d:d),el('span',t));
- b.onclick=()=>setScore(Math.max(1,cfg.pars[hole]+d));$('pad').append(b)});
-$('osave').onclick=()=>{const x=$('other').value;if(x==='')return;setScore(Math.min(20,Math.max(1,cfg.pars[hole]+Math.round(+x))));$('other').value=''};
+ b.onclick=()=>setScore(Math.max(1,parsOf($('who').value)[hole]+d));$('pad').append(b)});
+$('osave').onclick=()=>{const x=$('other').value;if(x==='')return;setScore(Math.min(20,Math.max(1,parsOf($('who').value)[hole]+Math.round(+x))));$('other').value=''};
 $('clear').onclick=()=>setScore(0);
-$('edit').onclick=()=>{const p=players[$('who').value];if(!p)return;$('editbox').hidden=!$('editbox').hidden;$('en').value=p.name;$('eh').value=p.hcp};
-$('esave').onclick=()=>{const id=$('who').value,name=$('en').value.trim(),hcp=Number($('eh').value)||0;if(!name)return;write(()=>db.doc('players/'+id).set({name,hcp}));$('editbox').hidden=true};
+$('edit').onclick=()=>{const p=players[$('who').value];if(!p)return;$('editbox').hidden=!$('editbox').hidden;$('en').value=p.name;$('eh').value=p.hcp;$('eg').value=p.g||'M'};
+$('esave').onclick=()=>{const id=$('who').value,name=$('en').value.trim(),hcp=Number($('eh').value)||0;if(!name)return;write(()=>db.doc('players/'+id).set({name,hcp,g:$('eg').value}));$('editbox').hidden=true};
 $('add').onclick=()=>{const name=$('name').value.trim();if(!name)return;const hcp=Number($('hcp').value)||0;
- write(()=>db.collection('players').doc('p'+Date.now()).set({name,hcp}));$('name').value=$('hcp').value=''};
-$('save').onclick=()=>{const pars=[...$('pars').querySelectorAll('input')].map(x=>Math.min(6,Math.max(3,+x.value||4)));
- const name=$('ev').value.trim()||cfg.name;write(()=>db.doc('config/main').set({name,pars,room:$('rm').value.trim(),date:$('dt').value}))};
+ write(()=>db.collection('players').doc('p'+Date.now()).set({name,hcp,g:$('ag').value}));$('name').value=$('hcp').value=''};
+$('course').onchange=()=>{const v=$('course').value;if(!v)return;v.split('|').forEach((str,n)=>$(n?'parsw':'pars').querySelectorAll('input').forEach((x,i)=>x.value=str[i]));toast('파를 채웠습니다. 저장을 눌러 주세요.')};
+$('save').onclick=()=>{const read=k=>[...$(k).querySelectorAll('input')].map(x=>Math.min(6,Math.max(3,+x.value||4))),pars=read('pars'),parsW=read('parsw');
+ const name=$('ev').value.trim()||cfg.name;write(()=>db.doc('config/main').set({name,pars,parsW,room:$('rm').value.trim(),date:$('dt').value}))};
 const LABEL='현재 결과 저장하고 새 경기 시작';
 $('reset').onclick=()=>{const ids=Object.keys(players).filter(id=>stats(id).n);if(!ids.length){toast('저장할 점수가 없습니다.');return}
  if(!armed){armed=true;$('reset').textContent='한 번 더 누르면 저장 후 새 경기';return}
  armed=false;$('reset').textContent=LABEL;
- const rows=ids.map(id=>{const r=stats(id),h=scores[id];let over=0;cfg.pars.forEach((p,k)=>{if(h[k])over+=h[k]-p});return{name:players[id].name,hcp:players[id].hcp,n:r.n,over,net:r.net}}).sort((a,b)=>a.net-b.net||a.hcp-b.hcp);
+ const rows=ids.map(id=>{const r=stats(id),h=scores[id];let over=0;parsOf(id).forEach((p,k)=>{if(h[k])over+=h[k]-p});return{name:players[id].name,hcp:players[id].hcp,n:r.n,over,net:r.net}}).sort((a,b)=>a.net-b.net||a.hcp-b.hcp);
  write(()=>{const b=db.batch();b.set(db.collection('history').doc(),{name:cfg.name,date:cfg.date||'',at:Date.now(),rows});
   Object.keys(scores).forEach(id=>b.delete(db.doc('scores/'+id)));return b.commit().then(()=>toast('지난 경기에 저장했습니다. 관리에서 날짜를 바꿔 주세요.'))})};
 let toastTimer;function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.hidden=true,3000)}
@@ -147,7 +151,7 @@ function past(list){hist=list;const box=$('past');box.textContent='';const d=el(
 past([]);
 settings();all();
 $('jb').onclick=()=>{const name=$('jn').value.trim(),hcp=Math.min(72,Math.max(0,Number($('jh').value)||0));if(!name||!uid||mine())return;
- write(()=>db.doc('players/'+uid).set({name,hcp}).then(()=>db.doc('claims/'+uid).set({uid})).then(()=>{$('who').value=uid;score()}))};
+ write(()=>db.doc('players/'+uid).set({name,hcp,g:$('jg').value}).then(()=>db.doc('claims/'+uid).set({uid})).then(()=>{$('who').value=uid;score()}))};
 $('me').onclick=()=>{const id=$('who').value;write(()=>db.doc('claims/'+id).set({uid}))};
 $('copy').onclick=()=>navigator.clipboard.writeText(location.href).then(()=>toast('✓ 경기 링크를 복사했습니다.'),()=>toast('복사하지 못했습니다. 주소창의 링크를 복사해 주세요.'));
 function start(){if(FIREBASE.apiKey==='여기에'){say('Firebase 설정값을 먼저 넣어 주세요.');return}
