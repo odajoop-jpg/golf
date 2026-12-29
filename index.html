@@ -134,11 +134,15 @@ $('reset').onclick=()=>{const ids=Object.keys(players).filter(id=>stats(id).n);i
  write(()=>{const b=db.batch();b.set(db.collection('history').doc(),{name:cfg.name,date:cfg.date||'',at:Date.now(),rows});
   Object.keys(scores).forEach(id=>b.delete(db.doc('scores/'+id)));return b.commit().then(()=>toast('지난 경기에 저장했습니다. 관리에서 날짜를 바꿔 주세요.'))})};
 let toastTimer;function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.hidden=true,3000)}
-function past(list){const box=$('past');box.textContent='';const d=el('details');d.append(el('summary','지난 경기 결과 보기'));
+let hist=[];
+function past(list){hist=list;const box=$('past');box.textContent='';const d=el('details');d.append(el('summary','지난 경기 결과 보기'));
  if(!list.length)d.append(el('div','저장된 경기가 없습니다.','sub'));
  list.sort((a,b)=>b.at-a.at).forEach(m=>{const one=el('details');one.append(el('summary',(m.date?m.date+' ':'')+m.name));const t=el('table'),h=t.insertRow();
   ['순위','이름','핸디','홀','오버','네트'].forEach(x=>h.appendChild(el('th',x)));
-  m.rows.forEach((r,k)=>{const tr=t.insertRow();[k+1,r.name,r.hcp,r.n,fmt(r.over),fmt(r.net)].forEach(x=>tr.insertCell().textContent=x)});one.append(t);d.append(one)});
+  m.rows.forEach((r,k)=>{const tr=t.insertRow();[k+1,r.name,r.hcp,r.n,fmt(r.over),fmt(r.net)].forEach(x=>tr.insertCell().textContent=x)});one.append(t);
+  if(admin){const x=el('button','기록 삭제');let sure=false;x.onclick=()=>{if(!sure){sure=true;x.textContent='한 번 더 누르면 영구 삭제';return}
+   write(()=>db.doc('history/'+m.id).delete().then(()=>toast('기록을 삭제했습니다.')))};one.append(x)}
+  d.append(one)});
  box.append(d)}
 past([]);
 settings();all();
@@ -151,10 +155,10 @@ function start(){if(FIREBASE.apiKey==='여기에'){say('Firebase 설정값을 �
  firebase.auth().signInAnonymously().catch(fail);
  let started=false;firebase.auth().onAuthStateChanged(u=>{if(!u||started)return;started=true;uid=u.uid;db=firebase.firestore();$('uid').textContent=uid;
   const map=s=>Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));
-  db.doc('admins/'+uid).onSnapshot(s=>{admin=s.exists;document.querySelectorAll('#admin input,#admin button').forEach(x=>x.disabled=!admin);score()},fail);
+  db.doc('admins/'+uid).onSnapshot(s=>{admin=s.exists;past(hist);document.querySelectorAll('#admin input,#admin button').forEach(x=>x.disabled=!admin);score()},fail);
   db.doc('config/main').onSnapshot(s=>{if(s.exists){cfg=s.data();settings();all()}},fail);
   db.collection('players').onSnapshot(s=>{players=map(s);say('실시간 연결됨');all()},fail);
-  db.collection('history').onSnapshot(s=>past(s.docs.map(d=>d.data())),fail);
+  db.collection('history').onSnapshot(s=>past(s.docs.map(d=>({id:d.id,...d.data()}))),fail);
   db.collection('claims').onSnapshot(s=>{claims=map(s);all()},fail);
   db.collection('scores').onSnapshot(s=>{scores=Object.fromEntries(s.docs.map(d=>[d.id,d.data().h||{}]));score();rank()},fail)})}
 start();
